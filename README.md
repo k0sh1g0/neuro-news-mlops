@@ -8,7 +8,8 @@
 3. **ИИ-агент** — три реализации одного и того же агента (native tool calling, JSON-протокол,
    LangGraph), который пользуется обученной нейросетью как инструментом.
 
-LLM для агента — через **OpenRouter** (бесплатные модели с суффиксом `:free`).
+LLM для агента — через OpenRouter (бесплатные модели с суффиксом `:free`) или
+любой другой OpenAI-совместимый шлюз: GitHub Models, Cloudflare Workers AI, Ollama.
 Если ключа нет, автоматически включается `MockLLM`, и весь проект работает офлайн.
 
 ---
@@ -110,7 +111,10 @@ python -m src.predict "Учёные создали новый материал �
 python -m src.run_agents
 python -m src.run_agents --impl native "Определи тему новости «...» и найди похожие"
 
-# 8. Тесты
+# 8. Проверка подключения LLM
+python -m src.check_llm
+
+# 9. Тесты
 python -m pytest tests -q
 ```
 
@@ -253,13 +257,44 @@ copy .env.example .env
 python -m src.run_agents
 ```
 
-- Модель можно задать явно: `OPENROUTER_MODEL=deepseek/deepseek-chat:free`.
-- Если не задана, `OpenRouterLLM._pick_free_model()` запрашивает `/models`,
-  фильтрует `:free` + поддержку `tools` и кеширует выбор в `models/free_model.json`.
+- Модель можно задать явно: `OPENROUTER_MODEL=deepseek/deepseek-r1:free`.
+- Если не задана, `ChatAPILLM._pick_free_model()` запрашивает `/models`,
+  фильтрует `:free` + поддержку `tools` и кеширует выбор в `models/llm_model.json`.
 - **Если OpenRouter отвечает 403** — это блокировка по региону, нужен VPN
   (в системе есть Hiddify). Код выводит понятную подсказку.
 - Без ключа включается `MockLLM`: детерминированная заглушка, которая имитирует
   tool calling и JSON-ответы. На ней работают все тесты и демо.
+
+### Бесплатные DeepSeek: какой провайдер выбрать
+
+Клиент универсальный (любой OpenAI-совместимый API), поэтому провайдер меняется
+тремя строками в `.env`.
+
+| Провайдер | Бесплатно | Нужен VPN из РФ | Модель |
+|-----------|-----------|-----------------|--------|
+| GitHub Models | да, ~50 запросов/день, без карты | нет (проверено, доступен) | `deepseek/DeepSeek-R1` |
+| Cloudflare Workers AI | да, дневной лимит, без карты | нет (проверено, доступен) | `@cf/deepseek-ai/deepseek-r1-distill-qwen-32b` |
+| Ollama (локально) | да, без лимитов, офлайн | не нужен интернет | `deepseek-r1:1.5b` |
+| OpenRouter `:free` | да | да (403 по региону) | `deepseek/deepseek-r1:free` |
+| OpenCode Console `deepseek-v4.1-flash-free` | да, но только внутри OpenCode | — | из скрипта даёт 429 |
+
+Пример для GitHub Models:
+
+```powershell
+# https://github.com/settings/tokens -> classic -> scope "models:read"
+LLM_API_KEY=ghp_xxx
+LLM_BASE_URL=https://models.github.ai/inference
+LLM_MODEL=deepseek/DeepSeek-R1
+```
+
+Проверить подключение:
+
+```powershell
+python -m src.run_agents --impl json "Определи тему новости «Учёные создали аккумулятор»"
+```
+
+Если модель не умеет native tool calling, используйте `--impl json` — он работает
+с любой моделью. Для Ollama на слабом CPU берите `deepseek-r1:1.5b` и тоже JSON-режим.
 
 ### Тесты
 

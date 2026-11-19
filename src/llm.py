@@ -1,8 +1,14 @@
-"""Клиент LLM: OpenRouter (бесплатные модели) и детерминированная заглушка.
+"""Клиент LLM: любой OpenAI-совместимый шлюз + детерминированная заглушка.
 
-Бесплатные модели OpenRouter имеют суффикс `:free`. Ключ выдаётся бесплатно
-на https://openrouter.ai/keys. Если ключа нет, включается MockLLM — он
-имитирует модель и позволяет прогнать все три реализации агента офлайн.
+Поддерживаются (см. .env.example):
+  * OpenRouter — бесплатные модели с суффиксом `:free`;
+  * GitHub Models — бесплатный доступ к DeepSeek R1 по токену GitHub;
+  * Cloudflare Workers AI — бесплатный дневной лимит, DeepSeek R1 distll 32B;
+  * Ollama — локальный DeepSeek, полностью офлайн;
+  * любой другой OpenAI-совместимый endpoint.
+
+Если ключа нет, включается MockLLM — он имитирует модель и позволяет
+прогнать все три реализации агента офлайн.
 """
 from __future__ import annotations
 
@@ -19,9 +25,10 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
-# Порядок предпочтения при автовыборе бесплатной модели с tool calling.
+# Порядок предпочтения при автовыборе бесплатной модели.
 PREFERRED_FAMILIES = ["deepseek", "qwen", "llama", "gpt-oss", "mistral", "gemma"]
-CACHE_FILE_NAME = "free_model.json"
+CACHE_FILE_NAME = "llm_model.json"
+LOCAL_HOSTS = ("localhost", "127.0.0.1", "0.0.0.0")
 
 
 @dataclass
@@ -53,8 +60,14 @@ class LLMResponse:
         return message
 
 
-class OpenRouterLLM:
-    """Обёртка над OpenAI-совместимым API OpenRouter."""
+class ChatAPILLM:
+    """Обёртка над любым OpenAI-совместимым API (`/chat/completions`).
+
+    Настройка через переменные окружения (в порядке приоритета):
+      LLM_API_KEY   / OPENROUTER_API_KEY
+      LLM_BASE_URL  / OPENROUTER_BASE_URL   (по умолчанию OpenRouter)
+      LLM_MODEL     / OPENROUTER_MODEL      (по умолчанию — автовыбор бесплатной)
+    """
 
     def __init__(
         self,
@@ -63,15 +76,31 @@ class OpenRouterLLM:
         base_url: str | None = None,
         timeout: int = 120,
     ) -> None:
-        self.api_key = api_key or os.getenv("OPENROUTER_API_KEY", "").strip()
+        self.base_url = (
+            base_url
+            or os.getenv("LLM_BASE_URL")
+            or os.getenv("OPENROUTER_BASE_URL")
+            or DEFAULT_BASE_URL
+        ).rstrip("/")
+        self.is_local = any(host in self.base_url for host in LOCAL_HOSTS)
+        self.api_key = (
+            api_key
+            or os.getenv("LLM_API_KEY")
+            or os.getenv("OPENROUTER_API_KEY")
+            or ("ollama" if self.is_local else "")
+        ).strip()
         if not self.api_key:
             raise RuntimeError(
-                "Не задан OPENROUTER_API_KEY. Скопируйте .env.example в .env и вставьте ключ "
-                "с https://openrouter.ai/keys"
+                "Не задан ключ LLM. Укажите LLM_API_KEY (или OPENROUTER_API_KEY) в .env. "
+                "Бесплатные варианты расписаны в .env.example."
             )
-        self.base_url = (base_url or os.getenv("OPENROUTER_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
         self.timeout = timeout
-        self.model = model or os.getenv("OPENROUTER_MODEL", "").strip() or self._pick_free_model()
+        self.model = (
+            model
+            or os.getenv("LLM_MODEL")
+            or os.getenv("OPENROUTER_MODEL")
+            or ""
+        ).strip() or self._pick_free_model()
 
     # --- служебное ---
     def _headers(self) -> dict[str, str]:
@@ -83,42 +112,58 @@ class OpenRouterLLM:
         }
 
     def _pick_free_model(self) -> str:
-        """Выбрать первую бесплатную модель с поддержкой tools."""
+        """Выбрать бесплатную модель из списка провайдера и закешировать выбор."""
         from .config import MODELS_DIR
 
         cache = MODELS_DIR / CACHE_FILE_NAME
+        cache_key = self.base_url
         if cache.exists():
-            cached = json.loads(cache.read_text(encoding="utf-8")).get("model")
+            try:
+                cached = json.loads(cache.read_text(encoding="utf-8")).get(cache_key)
+            except json.JSONDecodeError:
+                cached = None
             if cached:
                 return cached
 
+        fallback = (
+            "deepseek/deepseek-chat:free"
+            if "openrouter" in self.base_url
+            else "deepseek-r1:1.5b"
+        )
         try:
             resp = requests.get(f"{self.base_url}/models", headers=self._headers(), timeout=30)
             resp.raise_for_status()
             models = resp.json().get("data", [])
         except Exception as exc:  # noqa: BLE001
             print(f"[llm] не удалось получить список моделей: {exc}", file=sys.stderr)
-            return "deepseek/deepseek-chat:free"
+            return fallback
 
-        free_with_tools = [
-            m for m in models
-            if str(m.get("id", "")).endswith(":free")
-            and "tools" in (m.get("supported_parameters") or [])
-        ]
-        if not free_with_tools:
-            free_with_tools = [m for m in models if str(m.get("id", "")).endswith(":free")]
+        def is_free(item: dict) -> bool:
+            model_id = str(item.get("id", "")).lower()
+            return ":free" in model_id or "free" in model_id
 
-        def rank(model: dict) -> int:
-            model_id = str(model.get("id", "")).lower()
-            for index, family in enumerate(PREFERRED_FAMILIES):
-                if family in model_id:
-                    return index
-            return len(PREFERRED_FAMILIES)
+        candidates = [m for m in models if is_free(m)] or models
 
-        chosen = sorted(free_with_tools, key=rank)[0]["id"] if free_with_tools else "deepseek/deepseek-chat:free"
+        def rank(item: dict) -> tuple[int, int]:
+            model_id = str(item.get("id", "")).lower()
+            family = next(
+                (i for i, name in enumerate(PREFERRED_FAMILIES) if name in model_id),
+                len(PREFERRED_FAMILIES),
+            )
+            supports_tools = 0 if "tools" in (item.get("supported_parameters") or []) else 1
+            return (family, supports_tools)
+
+        chosen = sorted(candidates, key=rank)[0]["id"] if candidates else fallback
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
-        cache.write_text(json.dumps({"model": chosen}), encoding="utf-8")
-        print(f"[llm] выбрана бесплатная модель: {chosen}", file=sys.stderr)
+        existing: dict[str, str] = {}
+        if cache.exists():
+            try:
+                existing = json.loads(cache.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                existing = {}
+        existing[cache_key] = chosen
+        cache.write_text(json.dumps(existing, indent=2), encoding="utf-8")
+        print(f"[llm] выбрана модель: {chosen}", file=sys.stderr)
         return chosen
 
     # --- API ---
@@ -144,17 +189,25 @@ class OpenRouterLLM:
             timeout=self.timeout,
         )
         if resp.status_code == 429:
-            raise RuntimeError("OpenRouter: лимит запросов бесплатной модели. Подождите и повторите.")
+            raise RuntimeError(
+                f"{self.base_url}: лимит запросов (429). "
+                f"{resp.text[:160]} — подождите или смените провайдера в .env."
+            )
         if resp.status_code in (401, 403):
             raise RuntimeError(
-                f"OpenRouter вернул {resp.status_code}: {resp.text[:200]}. "
-                "403 обычно означает блокировку по региону — включите VPN "
-                "(например, Hiddify) и повторите; 401 — проверьте OPENROUTER_API_KEY."
+                f"{self.base_url} вернул {resp.status_code}: {resp.text[:200]}. "
+                "403 часто означает блокировку по региону (нужен VPN) или нет доступа к модели; "
+                "401 — проверьте LLM_API_KEY."
+            )
+        if resp.status_code == 404:
+            raise RuntimeError(
+                f"{self.base_url}: модель '{self.model}' не найдена. "
+                "Укажите LLM_MODEL вручную (список — GET /models)."
             )
         resp.raise_for_status()
         data = resp.json()
         if "error" in data:
-            raise RuntimeError(f"OpenRouter error: {data['error']}")
+            raise RuntimeError(f"Ошибка провайдера: {data['error']}")
 
         choice = data["choices"][0]["message"]
         tool_calls = [
@@ -250,6 +303,9 @@ class MockLLM:
 
     # --- JSON-подход ---
     def ask(self, prompt: str, temperature: float = 0.2) -> str:  # noqa: ARG002
+        if "Вопрос:" not in prompt and "Действие:" not in prompt:
+            # Простой вопрос вне агентского протокола (например, src.check_llm).
+            return "работает"
         question = _extract_question(prompt)
         if self.scenario == "loop_forever":
             return json.dumps({"action": "search_news", "input": "новости"}, ensure_ascii=False)
@@ -305,11 +361,17 @@ def _last_label(prompt: str) -> str | None:
 
 
 def get_llm(model: str | None = None):
-    """Вернуть реальный клиент, если есть ключ, иначе заглушку."""
-    if os.getenv("OPENROUTER_API_KEY", "").strip():
-        return OpenRouterLLM(model=model)
+    """Вернуть реальный клиент, если есть ключ (или локальный Ollama), иначе заглушку."""
+    base_url = (os.getenv("LLM_BASE_URL") or os.getenv("OPENROUTER_BASE_URL") or "").strip()
+    has_key = bool(
+        os.getenv("LLM_API_KEY", "").strip() or os.getenv("OPENROUTER_API_KEY", "").strip()
+    )
+    is_local = any(host in base_url for host in LOCAL_HOSTS)
+    if has_key or is_local:
+        return ChatAPILLM(model=model)
     print(
-        "[llm] OPENROUTER_API_KEY не найден — используется MockLLM (офлайн-демо).",
+        "[llm] ключа нет — используется MockLLM (офлайн-демо). "
+        "Бесплатные провайдеры DeepSeek — в .env.example.",
         file=sys.stderr,
     )
     return MockLLM()
