@@ -1,0 +1,5 @@
+outs:
+- md5: ed27811de7a4f2fb9fcc215536690ffb
+  size: 1127350
+  hash: md5
+  path: news.csv

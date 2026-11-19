@@ -1,0 +1,268 @@
+# Своя ИИ на кастомном датасете
+
+Учебный проект по курсу «MLOps и ИИ-агенты». Внутри три связанные части:
+
+1. **Кастомный датасет** — 1196 новостей Lenta.ru в 6 рубриках, собранных скриптом.
+2. **Своя нейросеть** — двухслойный MLP на PyTorch, которая определяет тему новости,
+   с полным MLOps-циклом в MLflow (5 запусков, артефакты, реестр, стадия Staging).
+3. **ИИ-агент** — три реализации одного и того же агента (native tool calling, JSON-протокол,
+   LangGraph), который пользуется обученной нейросетью как инструментом.
+
+LLM для агента — через **OpenRouter** (бесплатные модели с суффиксом `:free`).
+Если ключа нет, автоматически включается `MockLLM`, и весь проект работает офлайн.
+
+---
+
+## Результаты
+
+### Своя нейросеть (5 запусков MLflow)
+
+| # | hidden | lr | dropout | batch | best epoch | val F1 | test acc | test F1 | ROC-AUC |
+|---|--------|-----|---------|-------|-----------|--------|----------|---------|---------|
+| 2 | 256 | 0.0003 | 0.3 | 32 | 18 | **0.9332** | 0.9111 | 0.9110 | 0.9926 |
+| 1 | 256 | 0.001 | 0.3 | 32 | 6 | 0.9222 | 0.9056 | 0.9061 | 0.9928 |
+| 3 | 128 | 0.003 | 0.2 | 64 | 9 | 0.9220 | **0.9278** | 0.9277 | 0.9928 |
+| 5 | 64 | 0.001 | 0.1 | 16 | 9 | 0.9175 | 0.9111 | 0.9113 | 0.9919 |
+| 4 | 512 | 0.001 | 0.5 | 32 | 5 | 0.8946 | 0.9000 | 0.9001 | 0.9910 |
+
+Лучший запуск (по `val_f1_macro`) зарегистрирован как `news-topic-classifier`,
+версия **1** переведена в стадию **Staging**.
+
+### Сравнение с классическими алгоритмами
+
+| Модель | Accuracy | F1-macro | ROC-AUC (OvR) |
+|--------|----------|----------|----------------|
+| LinearSVC | 0.9167 | 0.9168 | 0.9899 |
+| **MLP (наша нейросеть, 2 слоя)** | 0.9111 | 0.9110 | **0.9926** |
+| ComplementNB | 0.9111 | 0.9104 | 0.9911 |
+| LogisticRegression | 0.9000 | 0.9000 | 0.9899 |
+| RandomForest | 0.8000 | 0.8033 | 0.9561 |
+| DecisionTree | 0.5667 | 0.5628 | 0.7400 |
+
+Нейросеть не проигрывает классике: у неё лучший ROC-AUC, а по accuracy она вторая.
+График ROC: `reports/baselines_roc.png`.
+
+### Три реализации агента (один и тот же вопрос)
+
+| Реализация | Инструментов вызвано | Время (MockLLM) | Особенность |
+|------------|----------------------|-----------------|-------------|
+| Native tool calling | 3 | 0.22 с | модель сама формирует `tool_calls` |
+| JSON-протокол | 2 | 0.01 с | работает с любой LLM, нужен `extract_json` |
+| LangGraph | 3 | 0.02 с | цикл описан графом состояний |
+
+---
+
+## Структура проекта
+
+```
+Neuro/
+├── data/
+│   ├── news.csv             # кастомный датасет (text, label) — 1196 строк
+│   └── raw/news_raw.csv     # сырые данные с ссылками и датами
+├── src/
+│   ├── config.py            # пути, рубрики, имена экспериментов
+│   ├── collect_data.py      # сбор датасета из RSS Lenta.ru
+│   ├── data.py              # загрузка и стратифицированное разбиение
+│   ├── model.py             # TopicMLP + обёртка для MLflow pyfunc
+│   ├── train.py             # 5 запусков, метрики, артефакты, Registry, Staging
+│   ├── baselines.py         # LogReg/SVM/деревья/NB vs нейросеть, ROC
+│   ├── predict.py           # инференс из консоли
+│   ├── tools.py             # 3 инструмента агента + run_tool
+│   ├── llm.py               # OpenRouter-клиент и MockLLM
+│   ├── agent_native.py      # реализация №1
+│   ├── agent_json.py        # реализация №2
+│   ├── agent_langgraph.py   # реализация №3
+│   └── run_agents.py        # сравнение трёх реализаций
+├── tests/test_agents.py     # 17 тестов с замоканной LLM
+├── models/                  # vectorizer.joblib, model.pt, labels.json, config.json
+├── reports/                 # сводки и графики
+└── requirements.txt
+```
+
+---
+
+## Быстрый старт
+
+```powershell
+# 1. Окружение
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+
+# 2. Датасет (≈2 минуты, 1200 запросов к Lenta.ru)
+python -m src.collect_data
+
+# 3. Обучение + MLflow (5 запусков, ≈3 минуты на CPU)
+python -m src.train
+
+# 4. MLflow UI -> http://127.0.0.1:5000
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+
+# 5. Сравнение с классикой
+python -m src.baselines
+
+# 6. Инференс
+python -m src.predict "Учёные создали новый материал для аккумуляторов"
+
+# 7. Агенты (все три реализации)
+python -m src.run_agents
+python -m src.run_agents --impl native "Определи тему новости «...» и найди похожие"
+
+# 8. Тесты
+python -m pytest tests -q
+```
+
+---
+
+## Часть 1. MLOps и MLflow — как закрыты критерии
+
+| Критерий | Где |
+|----------|-----|
+| 3–5 запусков, сортировка по метрике | `src/train.py`, `CONFIGS` — 5 запусков; в UI колонка `val_f1_macro`/`test_acc` |
+| Параметры и метрики заполнены | `log_params` (lr, hidden, dropout, batch, weight_decay, признаки TF-IDF) и `log_metrics` по эпохам |
+| Дополнительный артефакт | `plots/roc_curve.png`, `plots/confusion_matrix.png`, `config.json`, `classification_report.txt` |
+| Тег запуска | `dataset`, `author`, `framework`, `run_index` |
+| Лучшая модель в реестре | `mlflow.register_model(...)` → `news-topic-classifier` |
+| Стадия Staging | `transition_model_version_stage(stage="Staging")` + алиас `staging` (в MLflow 3 стадии устарели, поэтому дублируем алиасом) |
+
+Ключевые технические моменты:
+
+- `mlflow.pyfunc.log_model(name="model", python_model=NewsTopicModel(...))` — в MLflow 3
+  параметр `artifact_path` устарел, используется `name`.
+- Модель логируется вместе с TF-IDF-векторизатором внутри обёртки, поэтому из реестра
+  её можно применять к сырому тексту, а не к матрице признаков.
+- `CrossEntropyLoss` в PyTorch сам делает `log_softmax + NLL`, поэтому `TopicMLP`
+  возвращает **логиты без softmax**.
+- Сохраняется `state_dict()` (а не объект модели) — как в конспекте про чекпоинты.
+- Early stopping по `val_f1_macro`, patience = 8.
+
+Проверка, что модель из реестра реально работает (стадия Staging / алиас `staging`):
+
+```python
+import mlflow, pandas as pd
+mlflow.set_tracking_uri("sqlite:///mlflow.db")
+model = mlflow.pyfunc.load_model("models:/news-topic-classifier@staging")
+print(model.predict(pd.DataFrame({"text": ["Сборная России выиграла финал по хоккею"]})))
+#    label  confidence
+# 0  sport      0.7591
+```
+
+### Про дрейф данных и CI/CD (теория)
+
+Модель деградирует, когда меняется распределение новостей (новые темы, сленг, события).
+Схема: мониторинг метрик и распределения входов → обнаружение дрейфа → переобучение
+на свежих данных → новая версия в Registry → Staging → проверка → Production.
+`run_index` и версии в Registry позволяют откатиться на предыдущую версию.
+Continuous Delivery (кнопка деплоя) отличается от Continuous Deployment (автоматический
+деплой после зелёных тестов) — для моделей обычно используют Delivery с ручным gate.
+
+---
+
+## Часть 2. Кастомный датасет
+
+**Что это.** 1196 новостей Lenta.ru, 6 рубрик: `sport`, `science`, `culture`,
+`economics`, `media`, `travel` (≈200 на класс).
+
+**Почему кастомный.** Данные собраны своим скриптом из открытых RSS: заголовок +
+первые два абзаца статьи. Метка — рубрика сайта, поэтому ручная разметка не нужна,
+а классы сбалансированы.
+
+**Как собирается.** `src/collect_data.py`:
+RSS → `parse_rss_items` → параллельная загрузка статей (8 потоков) →
+`extract_lead` (абзацы `p.topic-body__content-text`) → очистка от HTML →
+дедупликация по ссылке и заголовку → `data/news.csv`.
+
+**Ограничения.** RSS отдаёт максимум 200 новостей на рубрику (пагинация `?page=`
+не работает), поэтому датасет ~1.2 тыс. примеров, а не 3 тыс.
+Данные используются только в учебных целях.
+
+**Версионирование данных.** Датасет добавлен в DVC (`data/news.csv.dvc`), чтобы
+не хранить CSV в git:
+
+```powershell
+dvc init
+dvc add data/news.csv
+git add data/news.csv.dvc data/.gitignore
+```
+
+---
+
+## Часть 3. ИИ-агент
+
+### Инструменты (3 функции)
+
+| Инструмент | Что делает | Реализация |
+|------------|-----------|------------|
+| `classify_text(text)` | тема новости + confidence + top-3 | **наша обученная нейросеть** |
+| `search_news(query, k)` | похожие новости из корпуса | TF-IDF + косинусное сходство |
+| `news_stats(topic)` | сколько новостей по темам | pandas по датасету |
+
+Схемы инструментов лежат в `TOOL_SCHEMAS` (формат JSON Schema / OpenAI tools).
+`run_tool()` **никогда не бросает исключение**: любая ошибка возвращается строкой,
+и агент может её обработать (проверено тестом `test_native_agent_unknown_tool_is_fed_back_to_llm`).
+
+### Реализация №1 — native tool calling (`src/agent_native.py`)
+
+Ручной цикл из методички:
+
+1. system-промпт + вопрос + `TOOL_SCHEMAS`;
+2. `llm.chat(messages, tools=...)`;
+3. если есть `tool_calls` — выполняем каждый, добавляем в историю сообщение
+   `{"role": "tool", "tool_call_id": ..., "content": ...}`;
+4. повторяем, пока модель не вернёт обычный ответ или не кончится лимит шагов.
+
+Логика шага видна в консоли: `[native][step 1] tool=classify_text args={...}`.
+
+### Реализация №2 — JSON-протокол (`src/agent_json.py`)
+
+Работает даже с моделями без tool calling. Модель обязана вернуть
+`{"action": "classify_text|search_news|news_stats|final", "input": "...", "answer": "..."}`.
+Ответ проходит через `extract_json` (`re.search(r"{.*}", text, re.DOTALL)`), поэтому
+JSON можно достать из markdown-блока или текста вокруг. При ошибке парсинга агент
+пишет модели «верни чистый JSON» и продолжает цикл.
+
+### Реализация №3 — LangGraph (`src/agent_langgraph.py`)
+
+Тот же цикл, но состояние и переходы описаны графом:
+
+```
+START → agent → (есть tool_calls?) → tools → agent → ... → END
+```
+
+`AgentState` хранит `messages` и `steps` (аккумуляторы через `Annotated[list, add]`),
+`MemorySaver` — чекпоинтер, `recursion_limit` ограничивает число шагов.
+
+### LLM через OpenRouter
+
+```powershell
+copy .env.example .env
+# вписать ключ с https://openrouter.ai/keys (бесплатный)
+python -m src.run_agents
+```
+
+- Модель можно задать явно: `OPENROUTER_MODEL=deepseek/deepseek-chat:free`.
+- Если не задана, `OpenRouterLLM._pick_free_model()` запрашивает `/models`,
+  фильтрует `:free` + поддержку `tools` и кеширует выбор в `models/free_model.json`.
+- **Если OpenRouter отвечает 403** — это блокировка по региону, нужен VPN
+  (в системе есть Hiddify). Код выводит понятную подсказку.
+- Без ключа включается `MockLLM`: детерминированная заглушка, которая имитирует
+  tool calling и JSON-ответы. На ней работают все тесты и демо.
+
+### Тесты
+
+```powershell
+python -m pytest tests -q     # 17 passed
+```
+
+Покрыто: `extract_json` на трёх форматах, ошибки инструментов, лимит итераций,
+неизвестный инструмент, составной запрос с двумя инструментами, битый JSON,
+LangGraph-граф, офлайн-LLM.
+
+---
+
+## Что можно улучшить
+
+- Больше данных (другие RSS: RBC, Habr, 3DNews) и классы сложнее.
+- Эмбеддинги вместо TF-IDF + FAISS для retrieval.
+- MLflow Tracing для шагов агента (`mlflow.trace`) и Evaluation.
+- Docker-образ + CI (GitHub Actions) с прогоном `pytest` и `train`.

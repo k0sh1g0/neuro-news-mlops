@@ -1,0 +1,25 @@
+# --- Python ---
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# --- Данные и артефакты ---
+data/raw/
+data/*.csv
+!data/.gitkeep
+models/
+reports/
+mlruns/
+mlflow.db
+mlflow.db-*
+mlartifacts/
+.dvc/cache/
+.dvc/tmp/
+
+# --- Секреты ---
+.env
+
+# --- ОС ---
+Thumbs.db
+desktop.ini
