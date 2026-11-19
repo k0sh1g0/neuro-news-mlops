@@ -9,7 +9,7 @@
    LangGraph), который пользуется обученной нейросетью как инструментом.
 
 LLM для агента — через OpenRouter (бесплатные модели с суффиксом `:free`) или
-любой другой OpenAI-совместимый шлюз: GitHub Models, Cloudflare Workers AI, Ollama.
+любой другой OpenAI-совместимый шлюз: Cloudflare Workers AI, Ollama, DeepSeek.
 Если ключа нет, автоматически включается `MockLLM`, и весь проект работает офлайн.
 
 📖 Подробное описание того, как всё устроено внутри (поток данных, модули, MLflow,
@@ -285,19 +285,24 @@ python -m src.run_agents
 
 | Провайдер | Бесплатно | Нужен VPN из РФ | Модель |
 |-----------|-----------|-----------------|--------|
-| GitHub Models | да, ~50 запросов/день, без карты | нет (проверено, доступен) | `deepseek/DeepSeek-R1` |
-| Cloudflare Workers AI | да, дневной лимит, без карты | нет (проверено, доступен) | `@cf/deepseek-ai/deepseek-r1-distill-qwen-32b` |
+| Cloudflare Workers AI | да, 10 000 neurons/день, без карты | нет (проверено, доступен) | `@cf/deepseek-ai/deepseek-r1-distill-qwen-32b` |
 | Ollama (локально) | да, без лимитов, офлайн | не нужен интернет | `deepseek-r1:1.5b` |
-| OpenRouter `:free` | да | да (403 по региону) | `deepseek/deepseek-r1:free` |
+| OpenRouter `:free` | да (50 запросов/день) | да (403 по региону) | `deepseek/deepseek-r1:free` |
+| DeepSeek официальный | нет, но дешёвый ($0.15/1M вход) | нет (проверено, доступен) | `deepseek-flash` |
 | OpenCode Console `deepseek-v4.1-flash-free` | да, но только внутри OpenCode | — | из скрипта даёт 429 |
 
-Пример для GitHub Models:
+> GitHub Models (PAT + `models:read`, ~50 запросов/день) **выключен 30 июля
+> 2026 года** — каталог, inference API и playground закрыты, `models.github.ai`
+> отвечает заглушкой. Эта опция больше недоступна.
+
+Пример для Cloudflare Workers AI:
 
 ```powershell
-# https://github.com/settings/tokens -> classic -> scope "models:read"
-LLM_API_KEY=ghp_xxx
-LLM_BASE_URL=https://models.github.ai/inference
-LLM_MODEL=deepseek/DeepSeek-R1
+# Account ID: панель Cloudflare -> Workers & Pages -> Account ID
+# Токен: My Profile -> API Tokens -> Create Token -> шаблон "Workers AI"
+LLM_API_KEY=ваш_токен
+LLM_BASE_URL=https://api.cloudflare.com/client/v4/accounts/ВАШ_ACCOUNT_ID/ai/v1
+LLM_MODEL=@cf/deepseek-ai/deepseek-r1-distill-qwen-32b
 ```
 
 Проверить подключение:
