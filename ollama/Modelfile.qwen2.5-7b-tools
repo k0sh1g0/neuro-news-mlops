@@ -1,4 +1,16 @@
-FROM C:\Users\Майтер\AppData\Local\Temp\opencode\Qwen2.5-7B-Instruct-Q4_K_M.gguf
+# Экспериментальный вариант с native tool calling.
+# Ollama не умеет отдавать tool_calls, пока в TEMPLATE нет {{ .Tools }},
+# поэтому здесь добавлен блок с <tools> и инструкцией отвечать <tool_call>.
+#
+# ВАЖНО: FROM указывает на GGUF рядом с этим файлом.
+# Скопируйте Qwen2.5-7B-Instruct-Q4_K_M.gguf в папку ollama/ и выполните:
+#   ollama create qwen2.5-tools:7b -f ollama/Modelfile.qwen2.5-7b-tools
+# Импорт занимает 5-10 минут (копирование 4.7 ГБ на медленный диск).
+#
+# Для сдачи НЕ обязателен: рабочий путь — `python -m src.run_agents --impl json`
+# с моделью qwen2.5:7b (см. docs/OLLAMA_SETUP.md).
+
+FROM ./Qwen2.5-7B-Instruct-Q4_K_M.gguf
 
 TEMPLATE """{{- if .System }}<|im_start|>system
 {{ .System }}<|im_end|>

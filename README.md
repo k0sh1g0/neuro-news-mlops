@@ -16,6 +16,7 @@ LLM для агента — через OpenRouter (бесплатные моде
 агенты, API, типичные проблемы): **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 🖥️ Экскурсия по MLflow UI (куда кликать и что скриншотить): **[docs/MLFLOW_UI_GUIDE.md](docs/MLFLOW_UI_GUIDE.md)**.
 🦙 Локальная модель на Ollama (установка без реестра, тайминги, режим JSON): **[docs/OLLAMA_SETUP.md](docs/OLLAMA_SETUP.md)**.
+🤖 Логи реальных прогонов агента на локальной модели: **[docs/AGENT_DEMO.md](docs/AGENT_DEMO.md)**.
 
 ---
 
