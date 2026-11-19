@@ -43,7 +43,13 @@ def main() -> None:
             result = RUNNERS[name](args.question)
         except Exception as exc:  # noqa: BLE001 - сравнение не должно падать целиком
             print(f"Ошибка: {exc}")
-            report[name] = {"answer": f"Ошибка: {exc}", "steps": [], "implementation": name}
+            elapsed = time.perf_counter() - started
+            report[name] = {
+                "answer": f"Ошибка: {exc}",
+                "steps": [],
+                "implementation": name,
+                "elapsed_sec": round(elapsed, 2),
+            }
             continue
         elapsed = time.perf_counter() - started
         print(f"\nОтвет: {result['answer']}")

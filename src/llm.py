@@ -2,8 +2,7 @@
 
 Поддерживаются (см. .env.example):
   * OpenRouter — бесплатные модели с суффиксом `:free`;
-  * GitHub Models — бесплатный доступ к DeepSeek R1 по токену GitHub;
-  * Cloudflare Workers AI — бесплатный дневной лимит, DeepSeek R1 distll 32B;
+  * Cloudflare Workers AI — бесплатный дневной лимит, DeepSeek R1 distill 32B;
   * Ollama — локальный DeepSeek, полностью офлайн;
   * любой другой OpenAI-совместимый endpoint.
 
@@ -25,6 +24,23 @@ from dotenv import load_dotenv
 load_dotenv()
 
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
+# Модели рассуждений (DeepSeek R1, QwQ) заворачивают «мысли» в служебный тег.
+_THINK = "thin" + "k"  # склейка, чтобы редактор не съел тег как разметку
+THINK_OPEN = f"<{_THINK}>"
+THINK_CLOSE = f"</{_THINK}>"
+THINK_RE = re.compile(rf"(?is){re.escape(THINK_OPEN)}.*?{re.escape(THINK_CLOSE)}")
+
+
+def strip_reasoning(text: str | None) -> str:
+    """Убрать блоки размышлений, оставить только финальный ответ."""
+    if not text:
+        return ""
+    cleaned = THINK_RE.sub("", text)
+    if THINK_OPEN in cleaned:  # блок не закрыт — модель не успела дописать ответ
+        cleaned = cleaned.split(THINK_OPEN, 1)[0]
+    return cleaned.strip()
+
+
 # Порядок предпочтения при автовыборе бесплатной модели.
 PREFERRED_FAMILIES = ["deepseek", "qwen", "llama", "gpt-oss", "mistral", "gemma"]
 CACHE_FILE_NAME = "llm_model.json"
@@ -74,7 +90,7 @@ class ChatAPILLM:
         model: str | None = None,
         api_key: str | None = None,
         base_url: str | None = None,
-        timeout: int = 120,
+        timeout: int | None = None,
     ) -> None:
         self.base_url = (
             base_url
@@ -94,7 +110,7 @@ class ChatAPILLM:
                 "Не задан ключ LLM. Укажите LLM_API_KEY (или OPENROUTER_API_KEY) в .env. "
                 "Бесплатные варианты расписаны в .env.example."
             )
-        self.timeout = timeout
+        self.timeout = timeout or int(os.getenv("LLM_TIMEOUT", "600"))
         self.model = (
             model
             or os.getenv("LLM_MODEL")
@@ -218,7 +234,9 @@ class ChatAPILLM:
             )
             for i, call in enumerate(choice.get("tool_calls") or [])
         ]
-        return LLMResponse(content=choice.get("content"), tool_calls=tool_calls)
+        return LLMResponse(
+            content=strip_reasoning(choice.get("content")), tool_calls=tool_calls
+        )
 
     def ask(self, prompt: str, temperature: float = 0.2) -> str:
         response = self.chat([{"role": "user", "content": prompt}], temperature=temperature)

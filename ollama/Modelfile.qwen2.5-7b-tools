@@ -1,0 +1,26 @@
+FROM C:\Users\Майтер\AppData\Local\Temp\opencode\Qwen2.5-7B-Instruct-Q4_K_M.gguf
+
+TEMPLATE """{{- if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{- if .Tools }}<|im_start|>system
+You have access to the following functions. Use them when needed.
+
+<tools>
+{{ .Tools }}
+</tools>
+
+If you call a function, answer only with a json object inside <tool_call></tool_call> tags:
+<tool_call>
+{"name": "function_name", "arguments": {"argument": "value"}}
+</tool_call>
+<|im_end|>
+{{ end }}{{- if .Prompt }}<|im_start|>user
+{{ .Prompt }}<|im_end|>
+{{ end }}<|im_start|>assistant
+{{ .Response }}<|im_end|>
+"""
+
+PARAMETER stop "<|im_end|>"
+PARAMETER stop "<|im_start|>"
+PARAMETER temperature 0.3
+PARAMETER num_ctx 8192

@@ -15,14 +15,34 @@ from .llm import get_llm
 from .tools import TOOLS, run_tool_json
 
 SYSTEM_PROMPT = (
-    "Ты агент с инструментами: classify_text(input), search_news(input), news_stats(input).\n"
-    "На каждом шаге верни ТОЛЬКО JSON без пояснений и без markdown:\n"
-    '{"action":"classify_text|search_news|news_stats|final","input":"...","answer":"..."}\n'
-    "Для action=final заполни answer, для остальных — input.\n"
-    "Используй инструменты, пока не соберёшь ответ. Максимум 6 шагов."
+    "Ты ассистент с тремя инструментами.\n"
+    "- classify_text: определяет тему новости (input — текст новости);\n"
+    "- search_news: ищет похожие новости в базе (input — поисковый запрос);\n"
+    "- news_stats: статистика по темам (input — тема или пустая строка).\n"
+    "\n"
+    "Верни РОВНО ОДИН JSON-объект и остановись. Не пиши план заранее, "
+    "не выводи несколько JSON подряд, не добавляй пояснений и markdown.\n"
+    'Нужен инструмент: {"action": "имя_инструмента", "input": "аргумент"}\n'
+    'Готов финальный ответ: {"action": "final", "answer": "ответ"}\n'
+    "В поле answer — 1–2 предложения по-русски: тема новости, уверенность и число найденных похожих материалов.\n"
+    "\n"
+    'Пример. Вопрос: «Определи тему новости про хоккей и найди похожие».\n'
+    'Ответ на первом шаге: {"action": "classify_text", "input": "новость про хоккей"}\n'
+    "Дождись результата. Затем вызови следующий инструмент, и только потом — final.\n"
+    "\n"
+    "Не выдумывай результаты инструментов и не повторяй вызов с тем же аргументом.\n"
+    "Максимум 6 шагов."
 )
 
 JSON_RE = re.compile(r"\{.*\}", re.DOTALL)
+ALLOWED_ACTIONS = ", ".join([*TOOLS, "final"])
+NEEDS_TOOLS = ("новост", "найди", "найти", "похож", "классифиц", "определи",
+               "тем", "сколько", "статистик", "категор")
+
+
+def _needs_tools(query: str) -> bool:
+    text = query.lower()
+    return any(word in text for word in NEEDS_TOOLS)
 
 
 def extract_json(text: str) -> dict:
@@ -42,6 +62,8 @@ def run_agent_json(
     llm = llm or get_llm()
     history = f"""Вопрос: {user_query}\nДоступные инструменты: {list(TOOLS)}\n"""
     steps: list[dict] = []
+    seen: list[str] = []
+    repeats = 0
 
     for step_num in range(1, max_steps + 1):
         raw = llm.ask(f"{SYSTEM_PROMPT}\n\n{history}")
@@ -55,18 +77,47 @@ def run_agent_json(
             continue
 
         action = str(payload.get("action", "")).strip().lower()
+        if "|" in action:  # модель скопировала схему "a|b|c" — берём первое слово
+            action = action.split("|", 1)[0].strip()
         input_value = str(payload.get("input", "") or "")
 
         if action == "final":
+            if not steps and _needs_tools(user_query):
+                history += (
+                    "Нельзя отвечать final без вызова инструментов. "
+                    "Сначала вызови подходящий инструмент и используй его результат.\n"
+                )
+                continue
             answer = str(payload.get("answer") or "Модель не дала ответ")
             return {"answer": answer, "steps": steps, "implementation": "json"}
+
+        if action not in TOOLS:
+            history += (
+                f"Ошибка: неизвестное действие {action!r}. "
+                f"Доступно только: {ALLOWED_ACTIONS}. Верни корректный JSON.\n"
+            )
+            continue
+
+        key = f"{action}:{input_value}"
+        if key in seen:
+            repeats += 1
+            history += (
+                "Это действие с тем же аргументом уже выполнено, результат есть в истории. "
+                "Не повторяй его — верни action=final с ответом.\n"
+            )
+            if repeats >= 2:
+                break
+        else:
+            seen.append(key)
 
         result = run_tool_json(action, input_value)
         if verbose:
             print(f"[json][step {step_num}] action={action} input={input_value[:80]!r}")
         steps.append({"step": step_num, "tool": action, "args": {"input": input_value},
                       "result": result})
-        history += f"Действие: {action}({input_value}) -> {result}\n"
+        # Длинные JSON-результаты раздувают промпт и замедляют локальные модели
+        short_result = result if len(result) <= 400 else result[:400] + "…"
+        history += f"Действие: {action}({input_value}) -> {short_result}\n"
 
     return {
         "answer": "Не удалось получить ответ за отведённое число шагов.",

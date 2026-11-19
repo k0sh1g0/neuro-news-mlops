@@ -14,6 +14,8 @@ LLM для агента — через OpenRouter (бесплатные моде
 
 📖 Подробное описание того, как всё устроено внутри (поток данных, модули, MLflow,
 агенты, API, типичные проблемы): **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+🖥️ Экскурсия по MLflow UI (куда кликать и что скриншотить): **[docs/MLFLOW_UI_GUIDE.md](docs/MLFLOW_UI_GUIDE.md)**.
+🦙 Локальная модель на Ollama (установка без реестра, тайминги, режим JSON): **[docs/OLLAMA_SETUP.md](docs/OLLAMA_SETUP.md)**.
 
 ---
 
@@ -286,7 +288,7 @@ python -m src.run_agents
 | Провайдер | Бесплатно | Нужен VPN из РФ | Модель |
 |-----------|-----------|-----------------|--------|
 | Cloudflare Workers AI | да, 10 000 neurons/день, без карты | нет (проверено, доступен) | `@cf/deepseek-ai/deepseek-r1-distill-qwen-32b` |
-| Ollama (локально) | да, без лимитов, офлайн | не нужен интернет | `deepseek-r1:1.5b` |
+| Ollama (локально) | да, без лимитов, офлайн | не нужен интернет | `deepseek-r1:7b` |
 | OpenRouter `:free` | да (50 запросов/день) | да (403 по региону) | `deepseek/deepseek-r1:free` |
 | DeepSeek официальный | нет, но дешёвый ($0.15/1M вход) | нет (проверено, доступен) | `deepseek-flash` |
 | OpenCode Console `deepseek-v4.1-flash-free` | да, но только внутри OpenCode | — | из скрипта даёт 429 |
@@ -294,6 +296,29 @@ python -m src.run_agents
 > GitHub Models (PAT + `models:read`, ~50 запросов/день) **выключен 30 июля
 > 2026 года** — каталог, inference API и playground закрыты, `models.github.ai`
 > отвечает заглушкой. Эта опция больше недоступна.
+
+#### Ollama без `ollama pull` (если реестр заблокирован)
+
+В РФ `registry.ollama.ai` часто отдаёт `TLS handshake timeout` или
+`Connection was reset`. Тогда модель скачивается как GGUF с Hugging Face и
+импортируется вручную:
+
+```powershell
+# 1. Сам Ollama — zip-сборка, без установщика и UAC
+curl.exe -L -o "$env:TEMP\ollama.zip" https://ollama.com/download/ollama-windows-amd64.zip
+tar.exe -xf "$env:TEMP\ollama.zip" -C "$env:LOCALAPPDATA\Programs\Ollama"
+
+# 2. Модель: DeepSeek R1 Distill Qwen 7B, Q4_K_M, ~4.7 ГБ
+curl.exe -L -o "$env:TEMP\deepseek-r1-7b.gguf" `
+  "https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf"
+
+# 3. Импорт под именем deepseek-r1:7b (шаблон чата — ollama\Modelfile.deepseek-r1-7b)
+ollama create deepseek-r1:7b -f ollama\Modelfile.deepseek-r1-7b
+
+# 4. Запуск сервера и проверка
+Start-Process "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" -ArgumentList 'serve' -WindowStyle Hidden
+python -m src.check_llm
+```
 
 Пример для Cloudflare Workers AI:
 
