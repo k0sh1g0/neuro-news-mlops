@@ -107,16 +107,22 @@ python -m src.baselines
 # 6. Инференс
 python -m src.predict "Учёные создали новый материал для аккумуляторов"
 
-# 7. Агенты (все три реализации)
+# 7. REST API над моделью из Registry -> http://127.0.0.1:8000/docs
+python -m src.api
+
+# 8. Агенты (все три реализации)
 python -m src.run_agents
 python -m src.run_agents --impl native "Определи тему новости «...» и найди похожие"
 
-# 8. Проверка подключения LLM
+# 9. Проверка подключения LLM
 python -m src.check_llm
 
-# 9. Тесты
+# 10. Тесты
 python -m pytest tests -q
 ```
+
+> `mlflow ui` — это сервер: команда не «зависает», а работает, пока вы её не остановите
+> (Ctrl+C). Порт занят всё это время — это нормально.
 
 ---
 
@@ -307,6 +313,64 @@ python -m pytest tests -q     # 17 passed
 LangGraph-граф, офлайн-LLM.
 
 ---
+
+## Где в MLflow лежит датасет
+
+В каждом запуске эксперимента есть:
+
+- **Datasets** — `lenta-news-v1` (train-часть, контекст `training`); логируется
+  через `mlflow.log_input(mlflow.data.from_pandas(...))` в `src/train.py`;
+- **Artifacts → dataset/news.csv** — сам файл с колонками `id,text,label`.
+
+Если запуски старые (созданы до появления логирования датасета), дописать его
+без переобучения:
+
+```powershell
+python -m src.log_dataset
+```
+
+## REST API над моделью
+
+`src/api.py` поднимает FastAPI и грузит модель **из Model Registry** по алиасу
+`staging` (не из `models/*.pt`), то есть с сервисом работает именно та версия,
+которая помечена в реестре.
+
+```powershell
+python -m src.api                 # http://127.0.0.1:8000/docs
+python -m src.api --port 8080
+$env:MODEL_URI = "models:/news-topic-classifier/2"   # конкретная версия вместо алиаса
+```
+
+Эндпоинты:
+
+| Метод | Путь | Назначение |
+|-------|------|------------|
+| GET | `/health` | живость + какой `model_uri` загружен |
+| GET | `/labels` | список классов |
+| POST | `/predict` | классификация одного или списка текстов |
+
+```powershell
+curl -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/json" `
+     -d '{\"text\": \"Сборная России выиграла матч со счётом 3:1\"}'
+```
+
+Ответ:
+
+```json
+[{"label": "sport", "confidence": 0.7957,
+  "top3": [{"label": "sport", "confidence": 0.7957},
+           {"label": "culture", "confidence": 0.0551},
+           {"label": "media", "confidence": 0.0456}]}]
+```
+
+Модель прогревается на старте (`lifespan`), поэтому первый запрос не ждёт
+импорт torch: холодный старт ~30–60 с, ответ после него ~0.01 с.
+
+Альтернатива одной командой (сервер самого MLflow, контракт `/invocations`):
+
+```powershell
+mlflow models serve -m "models:/news-topic-classifier@staging" --port 5001 --env-manager local
+```
 
 ## Что можно улучшить
 

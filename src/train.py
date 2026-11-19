@@ -22,6 +22,7 @@ from pathlib import Path
 import joblib
 import matplotlib
 import mlflow
+import mlflow.data
 import mlflow.pyfunc
 import numpy as np
 import pandas as pd
@@ -44,6 +45,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
 from .config import (  # noqa: E402
+    DATA_DIR,
     EXPERIMENT_NAME,
     MODELS_DIR,
     RANDOM_SEED,
@@ -251,6 +253,12 @@ def main() -> None:
                     "run_index": run_index,
                 }
             )
+            # Датасет в MLflow (вкладка Datasets) + сам CSV в артефактах.
+            mlflow.log_input(
+                mlflow.data.from_pandas(df_train, name="lenta-news-v1", targets="label"),
+                context="training",
+            )
+            mlflow.log_artifact(str(DATA_DIR / "news.csv"), artifact_path="dataset")
 
             model, best_epoch = train_one(cfg, Xtr, y_all["train"], Xva, y_all["val"])
 
