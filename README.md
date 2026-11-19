@@ -12,6 +12,9 @@ LLM для агента — через OpenRouter (бесплатные моде
 любой другой OpenAI-совместимый шлюз: GitHub Models, Cloudflare Workers AI, Ollama.
 Если ключа нет, автоматически включается `MockLLM`, и весь проект работает офлайн.
 
+📖 Подробное описание того, как всё устроено внутри (поток данных, модули, MLflow,
+агенты, API, типичные проблемы): **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+
 ---
 
 ## Результаты
@@ -68,12 +71,16 @@ Neuro/
 │   ├── train.py             # 5 запусков, метрики, артефакты, Registry, Staging
 │   ├── baselines.py         # LogReg/SVM/деревья/NB vs нейросеть, ROC
 │   ├── predict.py           # инференс из консоли
+│   ├── api.py               # REST API (FastAPI) над моделью из Registry
+│   ├── log_dataset.py       # дописать датасет в существующие запуски
 │   ├── tools.py             # 3 инструмента агента + run_tool
-│   ├── llm.py               # OpenRouter-клиент и MockLLM
+│   ├── llm.py               # OpenAI-совместимый клиент и MockLLM
+│   ├── check_llm.py         # проверка подключения LLM
 │   ├── agent_native.py      # реализация №1
 │   ├── agent_json.py        # реализация №2
 │   ├── agent_langgraph.py   # реализация №3
 │   └── run_agents.py        # сравнение трёх реализаций
+├── docs/ARCHITECTURE.md     # как всё устроено внутри
 ├── tests/test_agents.py     # 17 тестов с замоканной LLM
 ├── models/                  # vectorizer.joblib, model.pt, labels.json, config.json
 ├── reports/                 # сводки и графики
