@@ -18,6 +18,7 @@ LLM для агента — через OpenRouter (бесплатные моде
 🖥️ Экскурсия по MLflow UI (куда кликать и что скриншотить): **[docs/MLFLOW_UI_GUIDE.md](docs/MLFLOW_UI_GUIDE.md)**.
 🦙 Локальная модель на Ollama (установка без реестра, тайминги, режим JSON): **[docs/OLLAMA_SETUP.md](docs/OLLAMA_SETUP.md)**.
 🤖 Логи реальных прогонов агента на локальной модели: **[docs/AGENT_DEMO.md](docs/AGENT_DEMO.md)**.
+📰 Новостной ассистент («что там по спорту за три дня») — **[docs/NEWS_ASSISTANT.md](docs/NEWS_ASSISTANT.md)**.
 
 ---
 
@@ -80,6 +81,8 @@ Neuro/
 │   ├── predict.py           # инференс из консоли
 │   ├── api.py               # REST API (FastAPI) над моделью из Registry
 │   ├── log_dataset.py       # дописать датасет в существующие запуски
+│   ├── news_store.py        # SQLite: новости за последние 3 дня
+│   ├── news_assistant.py    # вопросы «что там по спорту/науке/политике»
 │   ├── tools.py             # 3 инструмента агента + run_tool
 │   ├── llm.py               # OpenAI-совместимый клиент и MockLLM
 │   ├── check_llm.py         # проверка подключения LLM
@@ -88,7 +91,7 @@ Neuro/
 │   ├── agent_langgraph.py   # реализация №3
 │   └── run_agents.py        # сравнение трёх реализаций
 ├── docs/ARCHITECTURE.md     # как всё устроено внутри
-├── tests/test_agents.py     # 17 тестов с замоканной LLM
+├── tests/                   # 30 тестов (агенты + новостной ассистент)
 ├── models/                  # vectorizer.joblib, model.pt, labels.json, config.json
 ├── reports/                 # сводки и графики
 ├── mlflow.db                # SQLite-хранилище MLflow (запуски, метрики, реестр)

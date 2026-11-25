@@ -23,3 +23,4 @@ mlartifacts/
 # --- ОС ---
 Thumbs.db
 desktop.ini
+data/*.db

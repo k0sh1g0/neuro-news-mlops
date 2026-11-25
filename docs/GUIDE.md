@@ -401,7 +401,26 @@ LLM_TIMEOUT=900
 
 ---
 
-## 9. Ollama: локальная LLM
+## 9. Новостной ассистент: «что там по спорту за три дня»
+
+Классификатор отвечает только «какая тема у этого текста». Чтобы отвечать на
+вопросы словами, добавлен слой данных + RAG:
+
+```powershell
+python -m src.news_assistant ingest                        # собрать свежие новости
+python -m src.news_assistant stats                         # что в базе
+python -m src.news_assistant ask "что там по спорту за три дня"
+python -m src.news_assistant ask "что в политике" --no-llm  # без LLM, выжимка
+```
+
+Устройство: RSS → SQLite (`data/news.db`, ровно 3 дня) → фильтр по рубрике или
+TF-IDF поиск → контекст → LLM → ответ с номерами источников.
+
+«Политика» = `world` + `russia` (в Lenta нет отдельной рубрики).
+Запуск каждый день в 9:00 — через Планировщик задач Windows, рецепт в
+`docs/NEWS_ASSISTANT.md`.
+
+## 10. Ollama: локальная LLM
 
 Если сервис не поднят — `scripts\start_all.ps1` или:
 
@@ -421,7 +440,7 @@ ollama list        # qwen2.5:7b, deepseek-r1:7b
 
 ---
 
-## 10. Тесты
+## 11. Тесты
 
 ```powershell
 python -m pytest tests -q
@@ -433,7 +452,7 @@ python -m pytest tests -q
 
 ---
 
-## 11. Структура проекта
+## 12. Структура проекта
 
 ```
 Neuro/
@@ -450,6 +469,8 @@ Neuro/
 │   ├── baselines.py          # классика vs нейросеть + ROC
 │   ├── predict.py            # инференс из консоли
 │   ├── api.py                # FastAPI
+│   ├── news_store.py         # SQLite: новости за 3 дня
+│   ├── news_assistant.py     # вопросы по свежим новостям (RAG)
 │   ├── pretty_ui.py          # понятные имена запусков и теги
 │   ├── fill_dataset.py       # наполнение evaluation-датасета news
 │   ├── log_dataset.py        # бэкфилл датасета в старые запуски
@@ -481,7 +502,7 @@ Neuro/
 
 ---
 
-## 12. Шпаргалка
+## 13. Шпаргалка
 
 ```powershell
 # --- сервисы ---
@@ -509,13 +530,17 @@ python -c "import mlflow; m=mlflow.pyfunc.load_model('models:/news-topic-classif
 python -m src.check_llm
 python -m src.run_agents --impl json "Определи тему новости «...» и найди похожие"
 
+# --- новостной ассистент ---
+python -m src.news_assistant ingest
+python -m src.news_assistant ask "что там по спорту за три дня"
+
 # --- тесты ---
 python -m pytest tests -q
 ```
 
 ---
 
-## 13. Проблемы и решения
+## 14. Проблемы и решения
 
 | Симптом | Причина | Решение |
 |---|---|---|
@@ -531,7 +556,7 @@ python -m pytest tests -q
 
 ---
 
-## 14. Чек-лист сдачи
+## 15. Чек-лист сдачи
 
 **Задание 1**
 - [ ] 5 запусков в MLflow, отсортированы по метрике
@@ -552,7 +577,7 @@ python -m pytest tests -q
 
 ---
 
-## 15. Короткие ответы на защите
+## 16. Короткие ответы на защите
 
 **Чем датасет кастомный?**
 Собран своим скриптом из RSS Lenta.ru, разметка из рубрик сайта, а не скачан
