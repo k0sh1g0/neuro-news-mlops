@@ -1,4 +1,10 @@
-FROM C:\Users\Майтер\AppData\Local\Temp\opencode\Qwen2.5-7B-Instruct-Q4_K_M.gguf
+# Модель для агента: Qwen2.5-7B-Instruct, импорт из GGUF (см. docs/OLLAMA_SETUP.md).
+# Скачайте GGUF с Hugging Face в эту папку и выполните:
+#   ollama create qwen2.5:7b -f ollama/Modelfile.qwen2.5-7b.gguf
+#
+# Файл: https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf
+
+FROM ./Qwen2.5-7B-Instruct-Q4_K_M.gguf
 
 TEMPLATE """{{- if .System }}<|im_start|>system
 {{ .System }}<|im_end|>
