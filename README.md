@@ -110,6 +110,7 @@ python -m venv .venv
 pip install -r requirements.txt
 
 # 2. Датасет (≈2 минуты, 1200 запросов к Lenta.ru)
+# CSV в git не лежит (только указатель DVC), поэтому после клонирования его нужно собрать:
 python -m src.collect_data
 
 # 3. Обучение + MLflow (5 запусков, ≈3 минуты на CPU)
