@@ -1,11 +1,15 @@
-# СовТех
-. Внутри три связанные части:
+# Своя ИИ на кастомном датасете
+
+Учебный проект по предмету «Современные технологии». Внутри четыре связанные части:
 
 1. **Кастомный датасет** — 1196 новостей Lenta.ru в 6 рубриках, собранных скриптом.
 2. **Своя нейросеть** — двухслойный MLP на PyTorch, которая определяет тему новости,
    с полным MLOps-циклом в MLflow (5 запусков, артефакты, реестр, стадия Staging).
 3. **ИИ-агент** — три реализации одного и того же агента (native tool calling, JSON-протокол,
    LangGraph), который пользуется обученной нейросетью как инструментом.
+4. **Новостной ассистент (RAG)** — ответы на вопросы по свежим новостям пяти СМИ
+   (Lenta.ru, РБК, ТАСС, Коммерсантъ, Российская газета): эмбеддинги, честный отказ
+   «не могу ответить», пять функций (ответ, хронология, дайджест, сравнение, статистика).
 
 LLM для агента — через OpenRouter (бесплатные модели с суффиксом `:free`) или
 любой другой OpenAI-совместимый шлюз: Cloudflare Workers AI, Ollama, DeepSeek.
@@ -13,14 +17,14 @@ LLM для агента — через OpenRouter (бесплатные моде
 
 📖 Подробное описание того, как всё устроено внутри (поток данных, модули, MLflow,
 агенты, API, типичные проблемы): **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+📄 Отчёт о проекте для сдачи (DOCX, PDF, MD): **[docs/OTCHET_PROEKTA.docx](docs/OTCHET_PROEKTA.docx)**.
 📄 Пояснительная записка для защиты (DOCX, со схемами и скриншотами): **[docs/REPORT.docx](docs/REPORT.docx)**.
 ⚡ Шпаргалка на 1 страницу: **[docs/CHEATSHEET.md](docs/CHEATSHEET.md)**.
 📘 **Полный пошаговый гайд — от установки до сдачи: [docs/GUIDE.md](docs/GUIDE.md)**.
 🖥️ Экскурсия по MLflow UI (куда кликать и что скриншотить): **[docs/MLFLOW_UI_GUIDE.md](docs/MLFLOW_UI_GUIDE.md)**.
 🦙 Локальная модель на Ollama (установка без реестра, тайминги, режим JSON): **[docs/OLLAMA_SETUP.md](docs/OLLAMA_SETUP.md)**.
 🤖 Логи реальных прогонов агента на локальной модели: **[docs/AGENT_DEMO.md](docs/AGENT_DEMO.md)**.
-📰 Новостной ассистент (RAG, хронология, дайджест, сравнение рубрик) — **[docs/NEWS_ASSISTANT.md](docs/NEWS_ASSISTANT.md)**.
-📋 **Разбор проекта для сдачи преподавателю (что сделано, как проверить, живые прогоны) — [docs/RAZBOR_PROEKTA.md](docs/RAZBOR_PROEKTA.md)**.
+📰 Новостной ассистент (RAG, эмбеддинги, хронология, дайджест, сравнение рубрик) — **[docs/NEWS_ASSISTANT.md](docs/NEWS_ASSISTANT.md)**.
 
 ---
 
@@ -72,6 +76,7 @@ LLM для агента — через OpenRouter (бесплатные моде
 Neuro/
 ├── data/
 │   ├── news.csv             # кастомный датасет (text, label) — 1196 строк
+│   ├── news.db              # SQLite свежих новостей (5 источников, 3 дня)
 │   └── raw/news_raw.csv     # сырые данные с ссылками и датами
 ├── src/
 │   ├── config.py            # пути, рубрики, имена экспериментов
@@ -87,16 +92,18 @@ Neuro/
 │   ├── embeddings.py        # эмбеддинги: Ollama + hashing-фолбэк, векторный индекс
 │   ├── rag.py               # RAG-ядро: ответ, хронология, дайджест, сравнение, статистика
 │   ├── news_assistant.py    # CLI новостного ассистента (ask/timeline/digest/compare)
-│   ├── tools.py             # 3 инструмента агента + run_tool
+│   ├── tools.py             # 3 базовых инструмента + 5 RAG-инструментов + run_tool
 │   ├── llm.py               # OpenAI-совместимый клиент и MockLLM
 │   ├── check_llm.py         # проверка подключения LLM
 │   ├── agent_native.py      # реализация №1
 │   ├── agent_json.py        # реализация №2
 │   ├── agent_langgraph.py   # реализация №3
 │   └── run_agents.py        # сравнение трёх реализаций
-├── docs/ARCHITECTURE.md     # как всё устроено внутри
-├── tests/                   # 30 тестов (агенты + новостной ассистент)
-├── models/                  # vectorizer.joblib, model.pt, labels.json, config.json
+├── docs/                    # ARCHITECTURE, GUIDE, CHEATSHEET, NEWS_ASSISTANT,
+│                            # OTCHET_PROEKTA, REPORT.docx и др.
+├── tests/                   # 81 тест (агенты + новости + RAG + эмбеддинги)
+├── scripts/                 # demo_offline, eval_retrieval, make_otchet, make_report, start_all
+├── models/                  # vectorizer.joblib, model.pt, labels.json, config.json, embeddings.npz
 ├── reports/                 # сводки и графики
 ├── mlflow.db                # SQLite-хранилище MLflow (запуски, метрики, реестр)
 ├── .dvc/                    # DVC: версионирование датасета
@@ -438,7 +445,8 @@ mlflow models serve -m "models:/news-topic-classifier@staging" --port 5001 --env
 
 ## Что можно улучшить
 
-- Больше данных (другие RSS: RBC, Habr, 3DNews) и классы сложнее.
-- Эмбеддинги вместо TF-IDF + FAISS для retrieval.
+- Больше данных и классов сложнее (другие RSS уже подключены — 5 СМИ, можно добавить Habr, 3DNews).
+- Язык модели для эмбеддингов (запущенная Ollama `nomic-embed-text`) вместо hashing-фолбэка.
+- Векторная БД (FAISS/Chroma) вместо numpy-поиска по косинусу.
 - MLflow Tracing для шагов агента (`mlflow.trace`) и Evaluation.
 - Docker-образ + CI (GitHub Actions) с прогоном `pytest` и `train`.

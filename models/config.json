@@ -1,0 +1,7 @@
+{
+  "hidden": 256,
+  "dropout": 0.3,
+  "num_features": 8926,
+  "run_id": "73e4d56c095b4d5b934f6a718bbbdea7",
+  "val_f1": 0.9331592273774302
+}
