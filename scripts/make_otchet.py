@@ -349,7 +349,8 @@ Retrieval-Augmented Generation), а не в веса классификатор�
   контекста); RAG-статусы, хронология, дайджест, сравнение, эмбеддинги
   (детерминизм, нормировка, порядок сходства, фолбэк), мульти-источники.
 - **Офлайн-демо агентов:** `scripts/demo_offline.py` (MockLLM, без сети).
-- **Генераторы документов:** `scripts/make_razbor*.py`, `make_screens.py`.
+- **Генераторы документов:** `scripts/make_otchet.py`, `make_otchet_docx.py`,
+  `make_screens.py`, `make_report.py`.
 - **Известные особенности окружения:** предупреждение sklearn о версии
   при загрузке `vectorizer.joblib` (модель обучена на 1.9.x) на результат не
   влияет; Ollama должна быть запущена для ответов реальной LLM и
@@ -423,11 +424,11 @@ Neuro/
 ├── src/             config, collect_data, data, model, train, baselines,
 │                    predict, api, news_store, embeddings, rag, news_assistant,
 │                    tools, llm, agent_native, agent_json, agent_langgraph, run_agents
-├── scripts/         demo_offline, make_razbor, make_razbor_docx, make_razbor_pdf,
-│                    make_screens, eval_retrieval, make_otchet, start_all, stop_all
+├── scripts/         demo_offline, eval_retrieval, make_otchet, make_otchet_docx,
+│                    make_screens, make_report, start_all, stop_all
 ├── tests/           test_agents, test_news_store, test_rag
 ├── docs/            ARCHITECTURE, GUIDE, CHEATSHEET, NEWS_ASSISTANT, OLLAMA_SETUP,
-│                    AGENT_DEMO, MLFLOW_UI_GUIDE, RAZBOR_PROEKTA, OTCHET_PROEKTA
+│                    AGENT_DEMO, MLFLOW_UI_GUIDE, OTCHET_PROEKTA, REPORT.docx
 ├── models/          vectorizer.joblib, model.pt, labels.json, config.json, embeddings.npz
 ├── reports/         сводки, графики
 ├── mlflow.db        хранилище MLflow
