@@ -282,6 +282,19 @@ class MockLLM:
             return LLMResponse(content="Заглушка без инструментов")
 
         if not tool_messages:
+            text = user_text.lower()
+            news_markers = ("спорт", "наук", "политик", "эконом", "культур", "медиа", "путешеств",
+                            "что там", "что нового", "хронолог", "дайджест", "сравн")
+            # «Определи тему новости про спорт» — это классификация, а не новостной вопрос
+            classify_markers = ("определи", "классифиц", "какая тема", "какой теме", "тему новости")
+            if any(w in text for w in news_markers) and not any(w in text for w in classify_markers):
+                if "хронолог" in text:
+                    return LLMResponse(tool_calls=[ToolCall("call_1", "get_timeline", {"rubric": _rubric_from_text(text)})])
+                if "дайджест" in text or "сводк" in text:
+                    return LLMResponse(tool_calls=[ToolCall("call_1", "topic_digest", {"rubric": _rubric_from_text(text)})])
+                if "сравн" in text:
+                    return LLMResponse(tool_calls=[ToolCall("call_1", "compare_topics", {"rubrics": _two_rubrics(text)})])
+                return LLMResponse(tool_calls=[ToolCall("call_1", "ask_news", {"question": user_text})])
             calls = [ToolCall("call_1", "classify_text", {"text": _news_text(user_text)})]
             if _needs_search(user_text):
                 calls.append(ToolCall("call_2", "search_news", {"query": _query(user_text)}))
@@ -317,6 +330,28 @@ class MockLLM:
                     parts.append(f"В базе {data['total']} новостей: {data['counts']}.")
                 elif "count" in data:
                     parts.append(f"Тема {data['topic']}: {data['count']} новостей.")
+            elif name == "ask_news":
+                answer = str(data.get("answer", "")).strip()
+                if data.get("status") == "ok":
+                    parts.append(answer.split("Источники:")[0].strip())
+                else:
+                    parts.append(answer.splitlines()[0] if answer else "По этому вопросу новостей нет.")
+            elif name == "get_timeline":
+                groups = data.get("groups", [])
+                if groups:
+                    parts.append("Хронология: " + "; ".join(
+                        f"{g['day']} — {g['count']} новостей" for g in groups))
+                else:
+                    parts.append("Новостей для хронологии нет.")
+            elif name == "topic_digest":
+                titles = data.get("titles", [])
+                parts.append(f"Дайджест: {len(titles)} новостей" + (f", например «{titles[0]}»." if titles else "."))
+            elif name == "compare_topics":
+                counts = data.get("counts", {})
+                parts.append("Сравнение рубрик: " + ", ".join(f"{k}: {v}" for k, v in counts.items()) + ".")
+            elif name == "news_db_stats":
+                counts = data.get("counts", {})
+                parts.append(f"В базе свежих новостей: {sum(counts.values())} ({counts}).")
         return " ".join(parts) or "Не удалось собрать ответ."
 
     # --- JSON-подход ---
@@ -324,22 +359,46 @@ class MockLLM:
         if "Вопрос:" not in prompt and "Действие:" not in prompt:
             # Простой вопрос вне агентского протокола (например, src.check_llm).
             return "работает"
-        question = _extract_question(prompt)
+        question = _extract_tail_question(prompt)
         if self.scenario == "loop_forever":
             return json.dumps({"action": "search_news", "input": "новости"}, ensure_ascii=False)
+        # 1) сырой вопрос: до перевода в нижний регистр и до «Доступные инструменты:»
+        q = question
+        ql = q.lower()
+        # 2) новостной вопрос: срабатывает, если пользователь спросил про новости
+        # (а не «определи тему новости ...»). Учитываем только сам вопрос,
+        # а не SYSTEM_PROMPT с примером — иначе пример перебивает реальный вопрос.
+        news_markers = ("спорт", "наук", "политик", "эконом", "культур", "медиа", "путешеств",
+                        "что там", "что нового", "хронолог", "дайджест", "сравн")
+        classify_markers = ("определи", "классифиц", "какая тема", "какой теме", "тему новости")
+        is_news_question = (
+            any(w in ql for w in news_markers) and not any(w in ql for w in classify_markers)
+        )
+        if is_news_question and "Действие:" not in prompt:
+            text = ql
+            if "хронолог" in text:
+                return json.dumps({"action": "get_timeline", "input": _rubric_from_text(text)}, ensure_ascii=False)
+            if "дайджест" in text or "сводк" in text:
+                return json.dumps({"action": "topic_digest", "input": _rubric_from_text(text)}, ensure_ascii=False)
+            if "сравн" in text:
+                return json.dumps({"action": "compare_topics", "input": _two_rubrics(text)}, ensure_ascii=False)
+            return json.dumps({"action": "ask_news", "input": q}, ensure_ascii=False)
         if "Действие:" not in prompt:
-            return json.dumps({"action": "classify_text", "input": _news_text(question)},
+            return json.dumps({"action": "classify_text", "input": _news_text(q)},
                               ensure_ascii=False)
-        if "Действие: classify_text" in prompt and "Действие: search_news" not in prompt:
-            return json.dumps({"action": "search_news", "input": _query(question)},
-                              ensure_ascii=False)
-        label = _last_label(prompt)
-        answer = "Нейросеть отнесла новость к теме «%s»." % label if label else "Готово."
-        if "Действие: search_news" in prompt:
-            answer += " В базе найдены похожие материалы."
-        if "news_stats" in prompt or "Действие: news_stats" in prompt:
-            answer += " Статистика по темам получена."
-        return json.dumps({"action": "final", "answer": answer}, ensure_ascii=False)
+        if "Действие: classify_text" in prompt:
+            # обычный сценарий classify_text → search_news (как раньше)
+            if "Действие: search_news" not in prompt:
+                return json.dumps({"action": "search_news", "input": _query(q)},
+                                  ensure_ascii=False)
+            label = _last_label(prompt)
+            answer = "Нейросеть отнесла новость к теме «%s»." % label if label else "Готово."
+            if "Действие: search_news" in prompt:
+                answer += " В базе найдены похожие материалы."
+            if "news_stats" in prompt or "Действие: news_stats" in prompt:
+                answer += " Статистика по темам получена."
+            return json.dumps({"action": "final", "answer": answer}, ensure_ascii=False)
+        return json.dumps({"action": "final", "answer": _rag_short_answer(prompt)}, ensure_ascii=False)
 
 
 def _needs_search(text: str) -> bool:
@@ -347,9 +406,44 @@ def _needs_search(text: str) -> bool:
     return any(marker in text.lower() for marker in markers)
 
 
+def _rag_short_answer(prompt: str) -> str:
+    """Короткий ответ MockLLM по результатам RAG-инструмента в JSON-режиме."""
+    if "Действие: get_timeline" in prompt:
+        return "Хронология по дням получена."
+    if "Действие: topic_digest" in prompt:
+        return "Дайджест по рубрике получен."
+    if "Действие: compare_topics" in prompt:
+        return "Сравнение рубрик получено."
+    if "Действие: ask_news" in prompt:
+        return "Ответ по свежим новостям готов."
+    if "Действие: news_stats" in prompt:
+        return "Статистика по темам получена."
+    return "Готово."
+
+
 def _needs_stats(text: str) -> bool:
     markers = ("сколько", "статистик", "распределен", "количеств")
     return any(marker in text.lower() for marker in markers)
+
+
+def _rubric_from_text(text: str) -> str:
+    mapping = {
+        "спорт": "sport", "наук": "science", "политик": "politics", "эконом": "economics",
+        "культур": "culture", "медиа": "media", "путешеств": "travel",
+    }
+    for word, rubric in mapping.items():
+        if word in text.lower():
+            return rubric
+    return ""
+
+
+def _two_rubrics(text: str) -> str:
+    mapping = {
+        "спорт": "sport", "наук": "science", "политик": "politics", "эконом": "economics",
+        "культур": "culture", "медиа": "media", "путешеств": "travel",
+    }
+    found = [rubric for word, rubric in mapping.items() if word in text.lower()]
+    return " ".join(found[:2]) or "sport science"
 
 
 def _query(text: str) -> str:
@@ -365,6 +459,28 @@ def _extract_question(prompt: str) -> str:
         tail = prompt.split("Вопрос:", 1)[1]
         return tail.split("\n", 1)[0].strip()
     return prompt.strip()[:200]
+
+
+def _extract_tail_question(prompt: str) -> str:
+    """Вопрос из хвоста промпта после последнего «Вопрос:» (может быть две строки:
+    сам вопрос и «Доступные инструменты: ...»)."""
+    tail = prompt.rsplit("Вопрос:", 1)[-1] if "Вопрос:" in prompt else prompt
+    tail = tail.lstrip()
+    for end in ("\nДоступные инструменты:", "\nДействие:", "\n"):
+        if end in tail:
+            tail = tail.split(end, 1)[0]
+    return tail.strip()
+
+
+def _extract_system(prompt: str) -> str:
+    """Часть промпта до «Вопрос:» — там system-инструкция с примером.
+
+    Вопрос нужно брать из ПОСЛЕДНЕГО блока «Вопрос:», иначе пример из
+    SYSTEM_PROMPT («Определи тему новости про хоккей...») перебивает реальный.
+    """
+    if "Вопрос:" not in prompt:
+        return ""
+    return prompt.split("Вопрос:", 1)[0]
 
 
 def _news_text(question: str) -> str:

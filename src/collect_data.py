@@ -46,13 +46,20 @@ def fetch(url: str, timeout: int = 25, retries: int = 3) -> str:
 
 
 def clean_text(raw: str) -> str:
-    text = TAG_RE.sub(" ", raw)
+    text = raw or ""
+    text = text.replace("<![CDATA[", " ").replace("]]>", " ")
+    text = TAG_RE.sub(" ", text)
     text = html.unescape(text)
+    text = TAG_RE.sub(" ", text)
     return WS_RE.sub(" ", text).strip()
 
 
 def parse_rss_items(xml: str) -> list[dict[str, str]]:
-    """Разобрать RSS без внешних зависимостей: достаточно title/link/pubDate."""
+    """Разобрать RSS без внешних зависимостей.
+
+    Достаёт title/link/pubDate/category/description. Содержимое полей может быть
+    в CDATA или закодировано HTML-сущностями — всё приводится к чистому тексту.
+    """
     items: list[dict[str, str]] = []
     for block in re.findall(r"<item>(.*?)</item>", xml, flags=re.DOTALL):
         title = re.search(r"<title>(.*?)</title>", block, flags=re.DOTALL)
@@ -60,13 +67,16 @@ def parse_rss_items(xml: str) -> list[dict[str, str]]:
         date = re.search(r"<pubDate>(.*?)</pubDate>", block, flags=re.DOTALL)
         if not title or not link:
             continue
-        items.append(
-            {
-                "title": clean_text(title.group(1)),
-                "link": clean_text(link.group(1)),
-                "published": clean_text(date.group(1)) if date else "",
-            }
-        )
+        category = re.search(r"<category>(.*?)</category>", block, flags=re.DOTALL)
+        desc = re.search(r"<description>(.*?)</description>", block, flags=re.DOTALL)
+        entry = {
+            "title": clean_text(title.group(1)),
+            "link": clean_text(link.group(1)),
+            "published": clean_text(date.group(1)) if date else "",
+            "category": clean_text(category.group(1)) if category else "",
+            "description": clean_text(desc.group(1)) if desc else "",
+        }
+        items.append(entry)
     return items
 
 

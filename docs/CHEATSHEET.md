@@ -24,8 +24,9 @@
 | Версия в реестре | 1, стадия Staging, алиас staging |
 | Инструментов агента | 3 |
 | Реализаций агента | native / JSON / LangGraph |
-| Тестов | 30 |
-| Новостей за 3 дня в SQLite | 882 |
+| Тестов | 81 |
+| Новостей за 3 дня в SQLite | ~1390 из 5 источников (Lenta, РБК, ТАСС, Коммерсантъ, РГ) |
+| Эмбеддинги | Ollama `nomic-embed-text` / офлайн-фолбэк hashing (512), TF-IDF запасной |
 
 ## Шесть файлов, о которых спросят
 
@@ -34,9 +35,11 @@
 | `src/collect_data.py` | собирает датасет из RSS: заголовок + 2 абзаца, метка = рубрика |
 | `src/model.py` | `TopicMLP` (2 слоя, логиты) + `NewsTopicModel` (обёртка pyfunc с TF-IDF) |
 | `src/train.py` | 5 конфигов, early stopping, логирование в MLflow, регистрация модели |
-| `src/tools.py` | три инструмента агента и безопасный `run_tool` |
+| `src/tools.py` | три базовых инструмента + 5 RAG-инструментов и безопасный `run_tool` |
 | `src/agent_json.py` | агент на JSON-протоколе (работает с любой моделью) |
-| `src/news_store.py` | SQLite на 3 дня: `ingest`, `prune`, `query`, `search` |
+| `src/news_store.py` | SQLite на 3 дня: 5 источников, `ingest`, `prune`, `query`, `search_scored` |
+| `src/embeddings.py` | эмбеддинги (Ollama + hashing-фолбэк) и векторный индекс |
+| `src/rag.py` | RAG-ядро и 5 функций ассистента |
 
 ## Восемь вопросов — восемь ответов
 
@@ -64,8 +67,12 @@ curl.exe -X POST http://127.0.0.1:8000/predict -H "Content-Type: application/jso
 # 4. Агент: два инструмента в логе
 .\.venv\Scripts\python.exe -m src.run_agents --impl json "Определи тему новости «Учёные создали аккумулятор» и найди похожие"
 
-# 5. RAG-ассистент
-.\.venv\Scripts\python.exe -m src.news_assistant ask "что там по спорту за три дня"
+# 5. RAG-ассистент: вопрос → эмбеддинги → ответ или честное «не знаю»
+.\.venv\Scripts\python.exe -m src.news_assistant ask "что там по спорту за три дня" --no-llm
+.\.venv\Scripts\python.exe -m src.news_assistant ask "какие новости про Трампа" --no-llm
+.\.venv\Scripts\python.exe -m src.news_assistant ask "какая завтра погода в Москве" --no-llm
+.\.venv\Scripts\python.exe -m src.news_assistant timeline --rubric sport --days 3
+.\.venv\Scripts\python.exe -m src.news_assistant compare sport science
 
 # 6. Тесты
 .\.venv\Scripts\python.exe -m pytest tests -q

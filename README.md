@@ -20,7 +20,8 @@ LLM для агента — через OpenRouter (бесплатные моде
 🖥️ Экскурсия по MLflow UI (куда кликать и что скриншотить): **[docs/MLFLOW_UI_GUIDE.md](docs/MLFLOW_UI_GUIDE.md)**.
 🦙 Локальная модель на Ollama (установка без реестра, тайминги, режим JSON): **[docs/OLLAMA_SETUP.md](docs/OLLAMA_SETUP.md)**.
 🤖 Логи реальных прогонов агента на локальной модели: **[docs/AGENT_DEMO.md](docs/AGENT_DEMO.md)**.
-📰 Новостной ассистент («что там по спорту за три дня») — **[docs/NEWS_ASSISTANT.md](docs/NEWS_ASSISTANT.md)**.
+📰 Новостной ассистент (RAG, хронология, дайджест, сравнение рубрик) — **[docs/NEWS_ASSISTANT.md](docs/NEWS_ASSISTANT.md)**.
+📋 **Разбор проекта для сдачи преподавателю (что сделано, как проверить, живые прогоны) — [docs/RAZBOR_PROEKTA.md](docs/RAZBOR_PROEKTA.md)**.
 
 ---
 
@@ -83,8 +84,10 @@ Neuro/
 │   ├── predict.py           # инференс из консоли
 │   ├── api.py               # REST API (FastAPI) над моделью из Registry
 │   ├── log_dataset.py       # дописать датасет в существующие запуски
-│   ├── news_store.py        # SQLite: новости за последние 3 дня
-│   ├── news_assistant.py    # вопросы «что там по спорту/науке/политике»
+│   ├── news_store.py        # SQLite: 5 источников, поиск с оценкой, timeline
+│   ├── embeddings.py        # эмбеддинги: Ollama + hashing-фолбэк, векторный индекс
+│   ├── rag.py               # RAG-ядро: ответ, хронология, дайджест, сравнение, статистика
+│   ├── news_assistant.py    # CLI новостного ассистента (ask/timeline/digest/compare)
 │   ├── tools.py             # 3 инструмента агента + run_tool
 │   ├── llm.py               # OpenAI-совместимый клиент и MockLLM
 │   ├── check_llm.py         # проверка подключения LLM
@@ -139,6 +142,11 @@ python -m src.check_llm
 
 # 10. Тесты
 python -m pytest tests -q
+
+# 11. Новостной ассистент (5 источников + эмбеддинги)
+python -m src.news_assistant ingest
+python -m src.news_assistant embed
+python -m src.news_assistant ask "что там по спорту за три дня" --no-llm
 ```
 
 > `mlflow ui` — это сервер: команда не «зависает», а работает, пока вы её не остановите
@@ -232,13 +240,22 @@ git add data/news.csv.dvc data/.gitignore
 
 ## Часть 3. ИИ-агент
 
-### Инструменты (3 функции)
+### Инструменты (3 базовых + 5 новостных RAG)
 
 | Инструмент | Что делает | Реализация |
 |------------|-----------|------------|
 | `classify_text(text)` | тема новости + confidence + top-3 | **наша обученная нейросеть** |
 | `search_news(query, k)` | похожие новости из корпуса | TF-IDF + косинусное сходство |
 | `news_stats(topic)` | сколько новостей по темам | pandas по датасету |
+| `ask_news(question)` | RAG-ответ по свежим новостям или честное «не знаю» | `rag.answer_question` |
+| `get_timeline(rubric)` | хронология свежих новостей по дням | `rag.build_timeline` |
+| `topic_digest(rubric)` | дайджест по рубрике | `rag.digest_by_topic` |
+| `compare_topics(rubrics)` | сравнить две рубрики | `rag.compare_topics` |
+| `news_db_stats()` | что есть в базе свежих новостей | `rag.get_stats` |
+
+RAG-поиск идёт через эмбеддинги (`src/embeddings.py`: Ollama `nomic-embed-text`
+или офлайн-фолбэк feature hashing) с откатом на TF-IDF; новости собираются из
+5 СМИ (Lenta.ru, РБК, ТАСС, Коммерсантъ, Российская газета).
 
 Схемы инструментов лежат в `TOOL_SCHEMAS` (формат JSON Schema / OpenAI tools).
 `run_tool()` **никогда не бросает исключение**: любая ошибка возвращается строкой,
