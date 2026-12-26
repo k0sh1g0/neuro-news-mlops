@@ -320,3 +320,41 @@ sport 88, media 58, travel 54, science 50, culture 42.
 - 81 тест, 8 инструментов, 3 реализации агента, 5 функций ассистента, 5 СМИ,
   эмбеддинги (Ollama + hashing-фолбэк) с откатом на TF-IDF.
 - Всё воспроизводится офлайн на `MockLLM`; с Ollama — связные ответы LLM.
+
+---
+
+## 8. Где лежат скриншоты и результаты
+
+Все картинки для показа — в docs/img/ (18 файлов), ещё сводки — в 
+eports/.
+
+| Файл | Что на нём | Когда снято |
+|------|-----------|-------------|
+| docs/img/ui_01_runs.jpeg | MLflow UI: 5 запусков, сортировка по al_f1_macro | 02.12 |
+| docs/img/ui_02_artifacts.jpeg | Артефакты запуска (ROC, матрица ошибок, конфиг) | 02.12 |
+| docs/img/ui_03_metrics.jpeg | Метрики по эпохам | 02.12 |
+| docs/img/ui_04_datasets.jpeg | Датасет lenta-news-v1 в MLflow | 02.12 |
+| docs/img/ui_05_model_version.jpeg | Model Registry: версия 1, стадия Staging | 02.12 |
+| docs/img/roc.png | ROC-кривая модели | 02.12 |
+| docs/img/cm.png | Матрица ошибок | 02.12 |
+| docs/img/training_curves.png | Кривые обучения | 02.12 |
+| docs/img/baselines.png | Сравнение с классикой (график) | 02.12 |
+| docs/img/architecture.png | Схема архитектуры | 02.12 |
+| docs/img/cli_ask_ok.png | CLI: RAG-ответ по спорту | 21.12 |
+| docs/img/cli_ask_news.png | CLI: вопрос без рубрики → эмбеддинги | 21.12 |
+| docs/img/cli_ask_refuse.png | CLI: «не могу ответить» + список возможностей | 21.12 |
+| docs/img/cli_timeline.png | CLI: хронология по дням | 21.12 |
+| docs/img/cli_digest.png | CLI: дайджест по рубрике | 21.12 |
+| docs/img/cli_compare.png | CLI: сравнение рубрик | 21.12 |
+| docs/img/cli_stats.png | CLI: статистика по рубрикам и источникам | 21.12 |
+| docs/img/cli_demo.png | CLI: три реализации агента на MockLLM | 21.12 |
+| 
+eports/agent_demo_json.txt | Лог прогона JSON-агента | — |
+| 
+eports/runs_summary.csv | Сводка 5 запусков | — |
+| 
+eports/baselines_comparison.csv | Таблица сравнения с классикой | — |
+| 
+eports/baselines_roc.png | ROC-график сравнения | — |
+
+В docs/REPORT.docx и docs/OTCHET_PROEKTA.docx картинки уже встроены.
