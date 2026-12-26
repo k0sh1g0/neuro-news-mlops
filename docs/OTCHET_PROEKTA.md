@@ -424,3 +424,54 @@ Neuro/
 4. LangGraph — https://langchain-ai.github.io/langgraph/
 5. FastAPI — https://fastapi.tiangolo.com/
 6. Ollama — https://ollama.com/
+
+
+---
+
+## Приложение В. Полный состав файлов и функций
+
+| Файл | Функции / классы |
+|------|------------------|
+| `src/collect_data.py` | `fetch`, `clean_text`, `parse_rss_items`, `extract_lead`, `collect_rubric`, `collect_all`, `main` |
+| `src/data.py` | `load_dataset`, `split_dataset` (70/15/15, stratify) |
+| `src/model.py` | `TopicMLP` (Linear→ReLU→Dropout→Linear→логиты), `NewsTopicModel` (`predict_proba`, `predict`) |
+| `src/train.py` | `set_seed`, `evaluate`, `train_one`, `plot_roc`, `plot_confusion`, `set_stage`, `main` |
+| `src/baselines.py` | `scores`, `load_neural_network`, `_macro_curve`, `main` |
+| `src/predict.py` | `show`, `main` |
+| `src/api.py` | `get_model`, `/health`, `/labels`, `/predict`, `lifespan` |
+| `src/config.py` | пути, `RUBRICS`, `RUBRIC_TITLES`, `EXPERIMENT_NAME`, `REGISTERED_MODEL_NAME`, `TRACKING_URI` |
+| `src/llm.py` | `ChatAPILLM` (`chat`, `ask`, `_pick_free_model`), `MockLLM` (`chat`, `ask`, `_compose_answer`), `strip_reasoning`, `get_llm`, `ToolCall`, `LLMResponse` |
+| `src/tools.py` | `NewsTools` (`classify_text`, `search_news`, `news_stats`), `tool_*` (8 инструментов), `TOOLS`, `TOOL_SCHEMAS`, `run_tool`, `run_tool_json` |
+| `src/agent_native.py` | `run_agent_native` |
+| `src/agent_json.py` | `extract_json`, `run_agent_json` |
+| `src/agent_langgraph.py` | `AgentState`, `build_graph` (`agent_node`, `tools_node`, `route`), `run_agent_langgraph` |
+| `src/run_agents.py` | `main` — сравнение трёх реализаций |
+| `src/news_store.py` | `connect`, `ingest`, `_ingest_feed`, `upsert_many`, `prune`, `query`, `search`, `search_scored`, `stats`, `stats_by_source`, `parse_period`, `date_range`, `timeline`, `source_from_url`, `map_category`, `classify_other` |
+| `src/embeddings.py` | `Embedder`, `HashingEmbedder` (`embed_one`, `embed`), `OllamaEmbedder` (`embed`), `get_embedder`, `is_ollama_available`, `build_vector_index`, `load_vector_index`, `cosine_scores` |
+| `src/rag.py` | `QuestionPlan`, `RagResult`, `plan_question`, `detect_rubric`, `retrieve`, `retrieve_semantic`, `retrieve_tfidf`, `_is_relevant`, `build_digest`, `make_prompt`, `answer_question`, `build_timeline`, `digest_by_topic`, `compare_topics`, `get_stats`, `ingest_news`, `build_embedding_index`, `retriever_info`, `main` |
+| `src/news_assistant.py` | CLI-точка входа (реэкспорт из `rag`) |
+| `src/check_llm.py` | `main` — проверка подключения LLM |
+| `src/log_dataset.py` / `src/fill_dataset.py` | дописать датасет в MLflow / дозаполнить `news.csv` |
+| `src/pretty_ui.py` | цветной вывод в консоли |
+| `scripts/demo_offline.py` | `main` — демо трёх агентов на `MockLLM` |
+| `scripts/eval_retrieval.py` | `evaluate`, `main` — эмбеддинги vs TF-IDF (hit@6) |
+| `scripts/make_otchet.py` / `make_otchet_docx.py` / `make_otchet_part2.py` | сборка отчёта: md → docx (+ приложение В) |
+| `scripts/make_razbor_pdf.py` | md → pdf |
+| `scripts/make_report.py` | сборка `docs/REPORT.docx` |
+| `scripts/start_all.ps1` / `stop_all.ps1` | запуск/остановка MLflow UI и API |
+| `tests/test_agents.py` | 15 тестов: `extract_json`, `run_tool`, лимиты, составной запрос, LangGraph |
+| `tests/test_news_store.py` | 9 тестов: дедупликация, `prune`, фильтры, поиск, рубрика, digest |
+| `tests/test_rag.py` | 45 тестов: период, рубрика, RAG-статусы, функции, эмбеддинги, мульти-источники, агенты |
+
+### Документы `docs/`
+
+- `OTCHET_PROEKTA.md/.docx/.pdf` — итоговый отчёт (этот документ)
+- `REPORT.docx` — пояснительная записка к защите со схемами и скриншотами
+- `ARCHITECTURE.md` — как всё устроено внутри
+- `GUIDE.md` — пошаговый гайд от установки до сдачи
+- `CHEATSHEET.md` — шпаргалка на 1 страницу
+- `NEWS_ASSISTANT.md` — RAG-ассистент: источники, эмбеддинги, 5 функций, статусы
+- `MLFLOW_UI_GUIDE.md` — экскурсия по MLflow UI
+- `OLLAMA_SETUP.md` — локальная модель на Ollama
+- `AGENT_DEMO.md` — логи реальных прогонов агента
+- `img/` — скриншоты MLflow UI, графики ROC / CM / кривых обучения
